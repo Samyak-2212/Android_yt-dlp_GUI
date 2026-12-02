@@ -15,11 +15,43 @@ android {
     applicationId = "com.ytdlp.android"
     minSdk = 24
     targetSdk = 35
-    versionCode = 1
-    versionName = "1.0.0"
+    versionCode = (findProperty("versionCode") as? String)?.toIntOrNull() ?: 1
+    versionName = (findProperty("versionName") as? String)?.takeIf { it.isNotBlank() } ?: "pre_1"
 
     ndk {
       abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+    }
+  }
+
+  val keystoreProperties = Properties().apply {
+    val propsFile = rootProject.file("keystore.properties")
+    if (propsFile.isFile) {
+      propsFile.inputStream().use(::load)
+    }
+  }
+  val releaseStoreFile = keystoreProperties.getProperty("storeFile")
+    ?: System.getenv("KEYSTORE_FILE")
+  val releaseStorePassword = keystoreProperties.getProperty("storePassword")
+    ?: System.getenv("KEYSTORE_PASSWORD")
+  val releaseKeyAlias = keystoreProperties.getProperty("keyAlias")
+    ?: System.getenv("KEY_ALIAS")
+  val releaseKeyPassword = keystoreProperties.getProperty("keyPassword")
+    ?: System.getenv("KEY_PASSWORD")
+
+  val hasReleaseSigning = !releaseStoreFile.isNullOrBlank() &&
+    file(releaseStoreFile).isFile &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+
+  signingConfigs {
+    if (hasReleaseSigning) {
+      create("release") {
+        storeFile = file(releaseStoreFile!!)
+        storePassword = releaseStorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
+      }
     }
   }
 
@@ -27,6 +59,9 @@ android {
     release {
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      if (hasReleaseSigning) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
   }
 

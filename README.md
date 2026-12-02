@@ -30,7 +30,7 @@ A native Material 3 Android frontend for [yt-dlp](https://github.com/yt-dlp/yt-d
 - **Storage Picker & Scoped Storage** — One-tap **Public Downloads** (`MediaStore.Downloads` on API 29+ / `Environment.DIRECTORY_DOWNLOADS` on API 24–28), **App Storage**, and persisted **SAF** (`DocumentFile`) folder selection with staged downloads and automatic invalid-path/URI recovery
 - **Foreground Download Service** — Persistent progress notifications, concurrency limits (`1–5` tasks), and signal-safe cancellation
 - **Persistent Download History** — Search completed downloads and share or open media files directly via `content://` URIs (MediaStore/SAF) or `FileProvider`
-- **In-App Updaters** — Dynamically update `yt-dlp` from [yt-dlp GitHub Releases](https://github.com/yt-dlp/yt-dlp/releases) without reinstalling the APK, plus in-app APK update checks from [Releases](https://github.com/Samyak-2212/Android_yt-dlp_GUI/releases)
+- **In-App Updaters** — Dynamically update `yt-dlp` from [yt-dlp GitHub Releases](https://github.com/yt-dlp/yt-dlp/releases) without reinstalling the APK, plus in-app APK update checks from [Releases](https://github.com/Samyak-2212/Android_yt-dlp_GUI/releases) using a universal version system (`VersionSystem`) supporting pre-release channels (`pre_1`, `alpha`, `beta`, `rc`), SemVer, and CalVer
 
 ---
 
@@ -92,6 +92,9 @@ cd Android_yt-dlp_GUI
 
 # Build Debug APK
 .\gradlew.bat assembleDebug
+
+# Build Signed Release APK (configure keystore.properties or KEYSTORE_* env vars)
+.\gradlew.bat assembleRelease -PversionName=pre_1 -PversionCode=1
 
 # Run unit tests & lint
 .\gradlew.bat testDebugUnitTest lintDebug

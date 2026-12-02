@@ -29,3 +29,8 @@ libc++_shared_arm.so
 
 # Android Studio temp
 *.orig
+
+# Release signing
+*.jks
+*.keystore
+keystore.properties

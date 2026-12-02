@@ -84,130 +84,8 @@ class AppUpdater internal constructor(
             }
         }
 
-        private data class ParsedVersion(
-            val core: List<Int>,
-            val qualifierRank: Int,
-            val qualifierTokens: List<String>
-        )
-
-        private fun tokenizeQualifier(raw: String): List<String> {
-            if (raw.isBlank()) return emptyList()
-            val tokens = mutableListOf<String>()
-            val current = StringBuilder()
-            var lastWasDigit: Boolean? = null
-            for (ch in raw.lowercase()) {
-                if (ch == '.' || ch == '-' || ch == '_') {
-                    if (current.isNotEmpty()) {
-                        tokens.add(current.toString())
-                        current.clear()
-                    }
-                    lastWasDigit = null
-                } else {
-                    val isDigit = ch.isDigit()
-                    if (lastWasDigit != null && lastWasDigit != isDigit && current.isNotEmpty()) {
-                        tokens.add(current.toString())
-                        current.clear()
-                    }
-                    current.append(ch)
-                    lastWasDigit = isDigit
-                }
-            }
-            if (current.isNotEmpty()) {
-                tokens.add(current.toString())
-            }
-            return tokens
-        }
-
-        private fun parseVersion(raw: String): ParsedVersion {
-            val cleaned = raw.trim()
-                .removePrefix("v")
-                .removePrefix("V")
-                .substringBefore("+")
-                .trim()
-            if (cleaned.isEmpty()) {
-                return ParsedVersion(emptyList(), 0, emptyList())
-            }
-
-            val hyphenIdx = cleaned.indexOf('-')
-            val baseStr = if (hyphenIdx >= 0) cleaned.substring(0, hyphenIdx) else cleaned
-            val hyphenQualifier = if (hyphenIdx >= 0) cleaned.substring(hyphenIdx + 1) else ""
-
-            val baseParts = baseStr.split('.')
-            val core = mutableListOf<Int>()
-            val trailingDotParts = mutableListOf<String>()
-            var hitNonNumeric = false
-            for (part in baseParts) {
-                val num = if (!hitNonNumeric) part.toIntOrNull() else null
-                if (num != null) {
-                    core.add(num)
-                } else if (part.isNotBlank()) {
-                    hitNonNumeric = true
-                    trailingDotParts.add(part)
-                }
-            }
-
-            val qualifierRaw = listOfNotNull(
-                trailingDotParts.takeIf { it.isNotEmpty() }?.joinToString("."),
-                hyphenQualifier.takeIf { it.isNotBlank() }
-            ).joinToString(".")
-
-            val tokens = tokenizeQualifier(qualifierRaw)
-            if (tokens.isEmpty()) {
-                return ParsedVersion(core, 0, emptyList())
-            }
-
-            val first = tokens.first()
-            val rank = when (first) {
-                "dev" -> -4
-                "a", "alpha" -> -3
-                "b", "beta" -> -2
-                "rc" -> -1
-                "post" -> 1
-                else -> -1
-            }
-            val restTokens = if (first in setOf("dev", "a", "alpha", "b", "beta", "rc", "post")) {
-                tokens.drop(1)
-            } else {
-                tokens
-            }
-            return ParsedVersion(core, rank, restTokens)
-        }
-
-        internal fun isVersionNewer(latest: String, current: String): Boolean {
-            val l = parseVersion(latest)
-            if (l.core.isEmpty()) return false
-            val c = parseVersion(current)
-            if (c.core.isEmpty()) return true
-
-            val maxCore = maxOf(l.core.size, c.core.size)
-            for (i in 0 until maxCore) {
-                val lv = l.core.getOrElse(i) { 0 }
-                val cv = c.core.getOrElse(i) { 0 }
-                if (lv != cv) return lv > cv
-            }
-
-            if (l.qualifierRank != c.qualifierRank) {
-                return l.qualifierRank > c.qualifierRank
-            }
-
-            val maxTokens = maxOf(l.qualifierTokens.size, c.qualifierTokens.size)
-            for (i in 0 until maxTokens) {
-                val lt = l.qualifierTokens.getOrNull(i)
-                val ct = c.qualifierTokens.getOrNull(i)
-                if (lt == ct) continue
-                val li = lt?.toIntOrNull()
-                val ci = ct?.toIntOrNull()
-                return when {
-                    li != null && ci != null -> li > ci
-                    lt == null && ci != null -> 0 > ci
-                    li != null && ct == null -> li > 0
-                    lt == null -> false
-                    ct == null -> true
-                    else -> lt > ct
-                }
-            }
-            return false
-        }
+        internal fun isVersionNewer(latest: String, current: String): Boolean =
+            VersionSystem.isNewer(latest, current)
     }
 
     suspend fun checkForUpdate(): Result<AppUpdateInfo> = withContext(Dispatchers.IO) {
@@ -225,7 +103,7 @@ class AppUpdater internal constructor(
                 val body = response.body?.string() ?: return@withContext Result.failure(Exception("Empty body"))
                 val release = json.decodeFromString<GitHubRelease>(body)
 
-                val releaseTag = release.tag_name.trim().removePrefix("v").removePrefix("V")
+                val releaseTag = VersionSystem.normalize(release.tag_name)
                 val isNewer = isVersionNewer(releaseTag, currentVersion)
 
                 val apkAsset = release.assets.find {

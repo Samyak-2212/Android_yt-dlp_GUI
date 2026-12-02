@@ -722,7 +722,7 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(text = "App Version", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                text = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                                text = "${com.ytdlp.android.updater.VersionSystem.formatDisplay(BuildConfig.VERSION_NAME)} (Build ${BuildConfig.VERSION_CODE})",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -752,7 +752,7 @@ fun SettingsScreen(
                             if (state.data.isNewer) {
                                 Column {
                                     Text(
-                                        text = "New release found: v${state.data.tagName}",
+                                        text = "New release found: ${com.ytdlp.android.updater.VersionSystem.formatDisplay(state.data.tagName)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
@@ -852,7 +852,7 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "v${BuildConfig.VERSION_NAME} • GPL-3.0 License",
+                                text = "${com.ytdlp.android.updater.VersionSystem.formatDisplay(BuildConfig.VERSION_NAME)} • GPL-3.0 License",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

@@ -49,7 +49,8 @@ app/src/main/
 │   │   │   └── DownloadService.kt   # Foreground Service managing download lifecycle & notifications
 │   │   ├── updater/
 │   │   │   ├── BinaryUpdater.kt     # FFmpeg & yt-dlp version check & update coordination
-│   │   │   └── AppUpdater.kt        # Self-update via GitHub Releases
+│   │   │   ├── AppUpdater.kt        # Self-update via GitHub Releases
+│   │   │   └── VersionSystem.kt     # Universal version parsing, comparison & display formatting
 │   │   ├── util/
 │   │   │   ├── AndroidStorageHelpers.kt # Runtime permissions, SAF grants, MediaStore/file checks
 │   │   │   ├── CodecSupportChecker.kt   # MediaCodecList video decoder support checker
@@ -181,6 +182,9 @@ No open known bugs. All previously tracked issues and audit findings have been r
 ```powershell
 cd Android_yt-dlp_GUI
 .\gradlew assembleDebug
+
+# Signed release APK (reads gitignored keystore.properties or KEYSTORE_* env vars)
+.\gradlew assembleRelease -PversionName=pre_1 -PversionCode=1
 ```
 
 ### Install & Test (ADB)

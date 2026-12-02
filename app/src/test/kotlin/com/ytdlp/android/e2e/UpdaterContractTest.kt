@@ -2,6 +2,7 @@ package com.ytdlp.android.e2e
 
 import com.ytdlp.android.updater.AppUpdater
 import com.ytdlp.android.updater.BinaryUpdater
+import com.ytdlp.android.updater.VersionSystem
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -96,6 +97,26 @@ class UpdaterContractTest {
         assertTrue("rc1 must supersede beta1", AppUpdater.isVersionNewer("1.0.0-rc1", "1.0.0-beta1"))
         assertTrue(".post1 must supersede base release", AppUpdater.isVersionNewer("2026.11.23.post1", "2026.11.23"))
         assertTrue("v1.2.0 must supersede v1.2.0-alpha", AppUpdater.isVersionNewer("v1.2.0", "v1.2.0-alpha"))
+    }
+
+    @Test
+    fun f7_tier1_versionSystem_handlesNamedPreReleaseChannelsAndDisplay() {
+        assertTrue("pre_2 must supersede pre_1", VersionSystem.isNewer("pre_2", "pre_1"))
+        assertTrue("pre_10 must supersede pre_2", VersionSystem.isNewer("pre_10", "pre_2"))
+        assertTrue("alpha_1 must supersede pre_1", VersionSystem.isNewer("alpha_1", "pre_1"))
+        assertTrue("beta_1 must supersede alpha_1", VersionSystem.isNewer("beta_1", "alpha_1"))
+        assertTrue("rc_1 must supersede beta_1", VersionSystem.isNewer("rc_1", "beta_1"))
+        assertTrue("0.0.1 must supersede pre_1", VersionSystem.isNewer("0.0.1", "pre_1"))
+        assertTrue("1.0.0 must supersede pre_1", VersionSystem.isNewer("1.0.0", "pre_1"))
+        assertFalse("pre_1 is NOT newer than pre_1", VersionSystem.isNewer("pre_1", "pre_1"))
+        assertFalse("pre_1 is NOT newer than pre_2", VersionSystem.isNewer("pre_1", "pre_2"))
+        assertFalse("pre_1 is NOT newer than 1.0.0", VersionSystem.isNewer("pre_1", "1.0.0"))
+        assertFalse("abc is NOT newer than pre_1", VersionSystem.isNewer("abc", "pre_1"))
+
+        assertEquals("pre_1", VersionSystem.formatDisplay("pre_1"))
+        assertEquals("v1.0.0", VersionSystem.formatDisplay("1.0.0"))
+        assertEquals("v1.0.0", VersionSystem.formatDisplay("v1.0.0"))
+        assertEquals("v2026.11.23", VersionSystem.formatDisplay("V2026.11.23"))
     }
 
     @Test
