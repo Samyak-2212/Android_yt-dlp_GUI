@@ -751,7 +751,9 @@ class DownloadService : Service() {
 
         if (triggerMediaScan && exportedPaths.isNotEmpty()) {
             runCatching {
-                MediaScannerConnection.scanFile(this, exportedPaths.toTypedArray(), null, null)
+                // Use applicationContext so MediaScannerConnection does not leak a ServiceConnection
+                // when DownloadService stops immediately after export completes.
+                MediaScannerConnection.scanFile(applicationContext, exportedPaths.toTypedArray(), null, null)
             }
         }
 
@@ -924,10 +926,10 @@ class DownloadService : Service() {
         ): DownloadBridgeOptions {
             val resolvedOutputDir = stagingDir.ifBlank { task.outputDir.ifBlank { "." } }
             val isAudioOnly = task.quality.isAudioOnly()
-            val formatSpec = if (task.quality == VideoQuality.CUSTOM) {
-                task.customFormat.trim()
-            } else {
-                task.quality.formatSpec
+            val formatSpec = when {
+                task.quality == VideoQuality.CUSTOM -> task.customFormat.trim()
+                isAudioOnly -> task.quality.formatSpec
+                else -> task.quality.formatSpecFor(task.codec)
             }
             val subsEnabled = task.subtitleConfig.enabled
             val embedSubs = subsEnabled && task.subtitleConfig.embedInVideo && !isAudioOnly && ffmpegAvailable

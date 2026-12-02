@@ -11,12 +11,15 @@ import androidx.lifecycle.viewModelScope
 import com.ytdlp.android.data.model.DownloadStatus
 import com.ytdlp.android.data.model.DownloadTask
 import com.ytdlp.android.data.model.SubtitleConfig
+import com.ytdlp.android.data.model.VideoCodec
 import com.ytdlp.android.data.model.VideoInfo
 import com.ytdlp.android.data.model.VideoQuality
 import com.ytdlp.android.data.preferences.PreferencesManager
 import com.ytdlp.android.data.repository.DownloadRepository
 import com.ytdlp.android.engine.YtDlpEngine
 import com.ytdlp.android.service.DownloadService
+import com.ytdlp.android.util.CodecSupportChecker
+import com.ytdlp.android.util.CodecSupportInfo
 import com.ytdlp.android.util.SubtitleParser
 import com.ytdlp.android.util.UrlExtractor
 import com.ytdlp.android.util.hasLegacyWritePermission
@@ -69,6 +72,18 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
     private val _selectedQuality = MutableStateFlow(VideoQuality.P720)
     val selectedQuality: StateFlow<VideoQuality> = _selectedQuality.asStateFlow()
 
+    private val _defaultCodec = MutableStateFlow(VideoCodec.AUTO)
+    val defaultCodec: StateFlow<VideoCodec> = _defaultCodec.asStateFlow()
+
+    private val _selectedCodec = MutableStateFlow(VideoCodec.AUTO)
+    val selectedCodec: StateFlow<VideoCodec> = _selectedCodec.asStateFlow()
+
+    private val _codecOverrideEnabled = MutableStateFlow(false)
+    val codecOverrideEnabled: StateFlow<Boolean> = _codecOverrideEnabled.asStateFlow()
+
+    private val _codecSupport = MutableStateFlow<Map<VideoCodec, CodecSupportInfo>>(emptyMap())
+    val codecSupport: StateFlow<Map<VideoCodec, CodecSupportInfo>> = _codecSupport.asStateFlow()
+
     private val _customFormat = MutableStateFlow("")
     val customFormat: StateFlow<String> = _customFormat.asStateFlow()
 
@@ -102,6 +117,19 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
     private var extractJob: Job? = null
 
     init {
+        viewModelScope.launch(Dispatchers.Default) {
+            _codecSupport.value = CodecSupportChecker.checkAllCodecs()
+        }
+
+        viewModelScope.launch {
+            preferencesManager.defaultVideoCodec.collect { defaultCodec ->
+                _defaultCodec.value = defaultCodec
+                if (!_codecOverrideEnabled.value) {
+                    _selectedCodec.value = defaultCodec
+                }
+            }
+        }
+
         viewModelScope.launch {
             val app = getApplication<Application>()
             val recovered = withContext(Dispatchers.IO) {
@@ -344,6 +372,17 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun onCodecOverrideToggled(enabled: Boolean) {
+        _codecOverrideEnabled.value = enabled
+        if (!enabled) {
+            _selectedCodec.value = _defaultCodec.value
+        }
+    }
+
+    fun onCodecSelected(codec: VideoCodec) {
+        _selectedCodec.value = codec
+    }
+
     fun resetToPublicDownloads() {
         viewModelScope.launch {
             _outputDir.value = ""
@@ -406,12 +445,14 @@ class DownloadViewModel(application: Application) : AndroidViewModel(application
             currentSubConfig
         }
 
+        val effectiveCodec = if (_codecOverrideEnabled.value) _selectedCodec.value else _defaultCodec.value
         val title = _videoInfo.value?.title?.takeIf { it.isNotBlank() } ?: "Download"
         val task = DownloadTask(
             id = UUID.randomUUID().toString(),
             url = targetUrl,
             title = title,
             quality = quality,
+            codec = effectiveCodec,
             customFormat = resolvedCustomFormat,
             subtitleConfig = effectiveSubConfig,
             downloadLyrics = _downloadLyrics.value,

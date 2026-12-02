@@ -52,6 +52,7 @@ app/src/main/
 │   │   │   └── AppUpdater.kt        # Self-update via GitHub Releases
 │   │   ├── util/
 │   │   │   ├── AndroidStorageHelpers.kt # Runtime permissions, SAF grants, MediaStore/file checks
+│   │   │   ├── CodecSupportChecker.kt   # MediaCodecList video decoder support checker
 │   │   │   └── StorageAndUiHelpers.kt   # MIME detection, Open/Share URI mode resolution
 │   │   └── ui/
 │   │       ├── download/            # Download tab: URL input, metadata, format picker, active downloads
@@ -170,6 +171,7 @@ No open known bugs. All previously tracked issues and audit findings have been r
 | R16 | Shared storage / `Downloads` access & persisted folder-switch errors | Staged downloads in `cacheDir/ytdlp_staging/`, exported via `MediaStore.Downloads` (API 29+), `Environment.DIRECTORY_DOWNLOADS` (API 24–28), or persisted SAF `DocumentFile` URI, with auto-recovery in `PreferencesManager` and `content://` + `FileProvider` Open/Share |
 | R17 | Python bridge, FFmpeg JNI & updater reliability bugs | Added `safe_fixup_chapters`, `ydl.download()` return-code/cancel gating, owner-scoped FFmpeg cancellation with 5-lock hierarchy, rollback-safe `reload_ytdlp()`, and Zip-Slip/stream-close/rollback fixes in `FFmpegLoader`/`BinaryUpdater`/`AppUpdater` |
 | R18 | Engine, Service, Repository & UI lifecycle bugs | Moved Chaquopy init off Main thread, enforced unconditional `startForeground()`, atomic concurrency slots, `DownloadRepository` `Mutex` + `CANCELLED` immutability, shared-URL consumption, `SetupViewModel` startup null-gate, and 156 unit/E2E tests |
+| R19 | `MediaScannerConnection` leak & AV1 playback incompatibility on API < 29 | Used `applicationContext` for `MediaScannerConnection.scanFile` in `DownloadService.kt`; added `VideoCodec`, `CodecSupportChecker`, H.264/non-AV1 default format preference, Settings default codec option, and Download screen codec toggle with unsupported-codec warnings |
 
 ---
 

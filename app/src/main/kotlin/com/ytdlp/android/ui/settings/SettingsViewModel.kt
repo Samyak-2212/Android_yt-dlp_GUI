@@ -6,6 +6,7 @@ import android.os.Environment
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ytdlp.android.data.model.VideoCodec
 import com.ytdlp.android.data.model.VideoQuality
 import com.ytdlp.android.data.preferences.PreferencesManager
 import com.ytdlp.android.engine.YtDlpEngine
@@ -13,6 +14,8 @@ import com.ytdlp.android.updater.AppUpdateInfo
 import com.ytdlp.android.updater.AppUpdater
 import com.ytdlp.android.updater.BinaryUpdater
 import com.ytdlp.android.updater.UpdateInfo
+import com.ytdlp.android.util.CodecSupportChecker
+import com.ytdlp.android.util.CodecSupportInfo
 import com.ytdlp.android.util.SubtitleParser
 import com.ytdlp.android.util.hasLegacyWritePermission
 import com.ytdlp.android.util.hasPersistedSafGrant
@@ -52,6 +55,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     val defaultQuality: StateFlow<VideoQuality> = preferencesManager.defaultQuality
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VideoQuality.P720)
+
+    val defaultVideoCodec: StateFlow<VideoCodec> = preferencesManager.defaultVideoCodec
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VideoCodec.AUTO)
+
+    private val _codecSupport = MutableStateFlow<Map<VideoCodec, CodecSupportInfo>>(emptyMap())
+    val codecSupport: StateFlow<Map<VideoCodec, CodecSupportInfo>> = _codecSupport.asStateFlow()
 
     val defaultCustomFormat: StateFlow<String> = preferencesManager.defaultCustomFormat
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
@@ -121,6 +130,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     init {
         refreshInstalledYtDlpVersion()
         refreshFfmpegStatus()
+        viewModelScope.launch(Dispatchers.Default) {
+            _codecSupport.value = CodecSupportChecker.checkAllCodecs()
+        }
         viewModelScope.launch {
             val app = getApplication<Application>()
             val recovered = withContext(Dispatchers.IO) {
@@ -165,6 +177,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setDefaultQuality(quality: VideoQuality) {
         viewModelScope.launch {
             preferencesManager.setDefaultQuality(quality)
+        }
+    }
+
+    fun setDefaultVideoCodec(codec: VideoCodec) {
+        viewModelScope.launch {
+            preferencesManager.setDefaultVideoCodec(codec)
         }
     }
 

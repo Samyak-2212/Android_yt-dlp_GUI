@@ -21,6 +21,7 @@ A native Material 3 Android frontend for [yt-dlp](https://github.com/yt-dlp/yt-d
 ## Features
 
 - **Video Downloads** — Quality presets from `360p` up to `4K`, custom `yt-dlp` format specifier, and native `MP4` / `MKV` / `WebM` merging
+- **Codec Selection & Compatibility Checker** — Default video codec setting (`Auto`, `H.264`, `VP9`, `HEVC`, `AV1`), per-download codec override toggle, and `MediaCodecList`-based device decoder check that warns on unsupported codecs while still allowing downloads
 - **Audio Extraction** — Extract and convert audio streams (`M4A`/AAC, `Opus`, `FLAC`, `WAV`) via in-process FFmpeg
 - **Subtitles & Captions** — Embed soft subtitles (`mov_text` in MP4, `srt` in MKV), convert `VTT`/`ASS`/`SRT`, pick languages via an interactive dropdown, save separate subtitle files, and include auto-generated captions
 - **YouTube Music Metadata** — Embed track metadata and chapter information via in-process FFmpeg post-processing

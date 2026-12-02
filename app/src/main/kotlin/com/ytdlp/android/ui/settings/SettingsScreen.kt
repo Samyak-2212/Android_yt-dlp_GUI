@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -74,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ytdlp.android.BuildConfig
+import com.ytdlp.android.data.model.VideoCodec
 import com.ytdlp.android.data.model.VideoQuality
 import com.ytdlp.android.ui.download.components.SaveLocationPicker
 import com.ytdlp.android.ui.theme.AccentGreen
@@ -90,6 +92,8 @@ fun SettingsScreen(
 ) {
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val defaultQuality by viewModel.defaultQuality.collectAsStateWithLifecycle()
+    val defaultVideoCodec by viewModel.defaultVideoCodec.collectAsStateWithLifecycle()
+    val codecSupport by viewModel.codecSupport.collectAsStateWithLifecycle()
     val defaultCustomFormat by viewModel.defaultCustomFormat.collectAsStateWithLifecycle()
     val maxConcurrent by viewModel.maxConcurrentDownloads.collectAsStateWithLifecycle()
     val defaultOutputDir by viewModel.defaultOutputDir.collectAsStateWithLifecycle()
@@ -111,6 +115,7 @@ fun SettingsScreen(
     val appDownloadProgress by viewModel.appDownloadProgress.collectAsStateWithLifecycle()
 
     var qualityDropdownExpanded by remember { mutableStateOf(false) }
+    var codecDropdownExpanded by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
@@ -341,6 +346,84 @@ fun SettingsScreen(
                                     isCustomFormatFocused = focusState.isFocused
                                 }
                         )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Text(
+                        text = "Default Video Codec",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    val selectedCodecSupport = codecSupport[defaultVideoCodec]
+                    ExposedDropdownMenuBox(
+                        expanded = codecDropdownExpanded,
+                        onExpandedChange = { codecDropdownExpanded = it }
+                    ) {
+                        val displayLabel = if (selectedCodecSupport != null && !selectedCodecSupport.isSupported) {
+                            "${defaultVideoCodec.label} (Unsupported)"
+                        } else {
+                            defaultVideoCodec.label
+                        }
+                        OutlinedTextField(
+                            value = displayLabel,
+                            onValueChange = {},
+                            readOnly = true,
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = codecDropdownExpanded) },
+                            modifier = Modifier
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = codecDropdownExpanded,
+                            onDismissRequest = { codecDropdownExpanded = false }
+                        ) {
+                            VideoCodec.entries.forEach { codec ->
+                                val info = codecSupport[codec]
+                                val itemText = when {
+                                    codec == VideoCodec.AUTO -> codec.label
+                                    info == null -> codec.label
+                                    info.isSupported -> "${codec.label} · Supported"
+                                    else -> "${codec.label} · Unsupported"
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(itemText) },
+                                    onClick = {
+                                        viewModel.setDefaultVideoCodec(codec)
+                                        codecDropdownExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (selectedCodecSupport != null && !selectedCodecSupport.isSupported) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "${defaultVideoCodec.shortLabel} is not supported by this device's video decoders. Downloads are allowed, but playback may fail or play audio only.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))

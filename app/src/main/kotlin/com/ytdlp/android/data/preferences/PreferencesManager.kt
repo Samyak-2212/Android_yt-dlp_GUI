@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ytdlp.android.data.model.DownloadTask
+import com.ytdlp.android.data.model.VideoCodec
 import com.ytdlp.android.data.model.VideoQuality
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -50,6 +51,7 @@ class PreferencesManager internal constructor(private val dataStore: DataStore<P
 
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_DEFAULT_QUALITY = stringPreferencesKey("default_quality")
+        val KEY_DEFAULT_VIDEO_CODEC = stringPreferencesKey("default_video_codec")
         val KEY_DEFAULT_CUSTOM_FORMAT = stringPreferencesKey("default_custom_format")
         val KEY_DEFAULT_OUTPUT_DIR = stringPreferencesKey("default_output_dir")
         val KEY_DEFAULT_OUTPUT_URI = stringPreferencesKey("default_output_uri")
@@ -150,6 +152,19 @@ class PreferencesManager internal constructor(private val dataStore: DataStore<P
 
     suspend fun setDefaultQuality(quality: VideoQuality) {
         dataStore.edit { it[KEY_DEFAULT_QUALITY] = quality.name }
+    }
+
+    val defaultVideoCodec: Flow<VideoCodec> = dataStore.data.map { prefs ->
+        val name = prefs[KEY_DEFAULT_VIDEO_CODEC] ?: VideoCodec.AUTO.name
+        try {
+            VideoCodec.valueOf(name)
+        } catch (_: Exception) {
+            VideoCodec.AUTO
+        }
+    }.distinctUntilChanged()
+
+    suspend fun setDefaultVideoCodec(codec: VideoCodec) {
+        dataStore.edit { it[KEY_DEFAULT_VIDEO_CODEC] = codec.name }
     }
 
     val defaultCustomFormat: Flow<String> = dataStore.data.map { prefs ->

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ytdlp.android.data.model.VideoQuality
+import com.ytdlp.android.ui.download.components.CodecSelector
 import com.ytdlp.android.ui.download.components.DownloadItemCard
 import com.ytdlp.android.ui.download.components.LyricsToggle
 import com.ytdlp.android.ui.download.components.QualityDropdown
@@ -60,6 +61,10 @@ fun DownloadScreen(
     val videoInfo by viewModel.videoInfo.collectAsStateWithLifecycle()
     val isExtracting by viewModel.isExtracting.collectAsStateWithLifecycle()
     val selectedQuality by viewModel.selectedQuality.collectAsStateWithLifecycle()
+    val defaultCodec by viewModel.defaultCodec.collectAsStateWithLifecycle()
+    val selectedCodec by viewModel.selectedCodec.collectAsStateWithLifecycle()
+    val codecOverrideEnabled by viewModel.codecOverrideEnabled.collectAsStateWithLifecycle()
+    val codecSupport by viewModel.codecSupport.collectAsStateWithLifecycle()
     val customFormat by viewModel.customFormat.collectAsStateWithLifecycle()
     val subtitleConfig by viewModel.subtitleConfig.collectAsStateWithLifecycle()
     val downloadLyrics by viewModel.downloadLyrics.collectAsStateWithLifecycle()
@@ -196,6 +201,20 @@ fun DownloadScreen(
                     onCustomFormatChange = { viewModel.onCustomFormatChanged(it) },
                     isCustomFormatError = isCustomFormatError
                 )
+            }
+
+            // Video Codec Toggle & Unsupported Codec Warning
+            if (!selectedQuality.isAudioOnly() && selectedQuality != VideoQuality.CUSTOM) {
+                item {
+                    CodecSelector(
+                        overrideEnabled = codecOverrideEnabled,
+                        onOverrideToggle = { viewModel.onCodecOverrideToggled(it) },
+                        selectedCodec = selectedCodec,
+                        defaultCodec = defaultCodec,
+                        onCodecSelected = { viewModel.onCodecSelected(it) },
+                        codecSupport = codecSupport
+                    )
+                }
             }
 
             // Subtitles Configuration

@@ -9,6 +9,7 @@ data class DownloadTask(
     val url: String,
     val title: String = "",
     val quality: VideoQuality = VideoQuality.P720,
+    val codec: VideoCodec = VideoCodec.AUTO,
     val customFormat: String = "",
     val subtitleConfig: SubtitleConfig = SubtitleConfig(),
     val downloadLyrics: Boolean = false,

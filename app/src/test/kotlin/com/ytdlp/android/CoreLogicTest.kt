@@ -2,9 +2,12 @@ package com.ytdlp.android
 
 import com.ytdlp.android.data.model.DownloadProgress
 import com.ytdlp.android.data.model.ExtractInfoResponse
+import com.ytdlp.android.data.model.VideoCodec
 import com.ytdlp.android.data.model.VideoQuality
 import com.ytdlp.android.service.DownloadBridgeOptions
 import com.ytdlp.android.updater.AppUpdater
+import com.ytdlp.android.util.CodecSupportChecker
+import com.ytdlp.android.util.DecoderEntry
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -45,6 +48,19 @@ class CoreLogicTest {
         assertTrue(VideoQuality.AUDIO_ONLY.isAudioOnly())
         assertFalse(VideoQuality.P720.isAudioOnly())
         assertFalse(VideoQuality.CUSTOM.isAudioOnly())
+    }
+
+    @Test
+    fun videoQuality_prefersPlayableCodecs() {
+        listOf(VideoQuality.P360, VideoQuality.P480, VideoQuality.P720, VideoQuality.P1080).forEach { q ->
+            assertTrue("${q.name} should prefer H.264 (avc1) first", q.formatSpec.startsWith("bestvideo[height<="))
+            assertTrue("${q.name} should include [vcodec^=avc1]", q.formatSpec.contains("[vcodec^=avc1]"))
+            assertTrue("${q.name} should avoid av01 in fallback", q.formatSpec.contains("[vcodec!*=av01]"))
+        }
+        listOf(VideoQuality.P1440, VideoQuality.P4K, VideoQuality.BEST).forEach { q ->
+            assertFalse("${q.name} should not cap at avc1", q.formatSpec.contains("[vcodec^=avc1]"))
+            assertTrue("${q.name} should avoid av01 first", q.formatSpec.contains("[vcodec!*=av01]"))
+        }
     }
 
     @Test
@@ -94,5 +110,33 @@ class CoreLogicTest {
         val encoded = json.encodeToString(opts)
         assertTrue(encoded.contains("\"download_separate_file\":true"))
         assertTrue(encoded.contains("\"embed_subtitles\":true"))
+    }
+
+    @Test
+    fun codecSupportChecker_evaluatesDecodersAndIgnoresEncoders() {
+        val entries = listOf(
+            DecoderEntry("OMX.Exynos.avc.dec", isEncoder = false, listOf("video/avc"), isSoftwareOnly = false),
+            DecoderEntry("OMX.google.vp9.decoder", isEncoder = false, listOf("video/x-vnd.on2.vp9"), isSoftwareOnly = true),
+            DecoderEntry("OMX.Exynos.av1.enc", isEncoder = true, listOf("video/av01"), isSoftwareOnly = false)
+        )
+        val support = CodecSupportChecker.evaluateSupport(entries)
+        assertTrue(support[VideoCodec.AUTO]?.isSupported == true)
+        assertTrue(support[VideoCodec.H264]?.isSupported == true)
+        assertTrue(support[VideoCodec.H264]?.isHardwareAccelerated == true)
+        assertTrue(support[VideoCodec.VP9]?.isSupported == true)
+        assertFalse(support[VideoCodec.VP9]?.isHardwareAccelerated == true)
+        assertFalse(support[VideoCodec.HEVC]?.isSupported == true)
+        assertFalse(support[VideoCodec.AV1]?.isSupported == true)
+    }
+
+    @Test
+    fun videoQuality_formatSpecForSpecificCodecs() {
+        assertEquals(VideoQuality.P720.formatSpec, VideoQuality.P720.formatSpecFor(VideoCodec.AUTO))
+        assertTrue(VideoQuality.P720.formatSpecFor(VideoCodec.H264).contains("[vcodec^=avc1]"))
+        assertTrue(VideoQuality.P720.formatSpecFor(VideoCodec.VP9).contains("[vcodec^=vp9]"))
+        assertTrue(VideoQuality.P720.formatSpecFor(VideoCodec.HEVC).contains("[vcodec^=hev1]"))
+        assertTrue(VideoQuality.P720.formatSpecFor(VideoCodec.AV1).contains("[vcodec^=av01]"))
+        assertEquals(VideoQuality.AUDIO_ONLY.formatSpec, VideoQuality.AUDIO_ONLY.formatSpecFor(VideoCodec.AV1))
+        assertEquals(VideoQuality.CUSTOM.formatSpec, VideoQuality.CUSTOM.formatSpecFor(VideoCodec.VP9))
     }
 }
