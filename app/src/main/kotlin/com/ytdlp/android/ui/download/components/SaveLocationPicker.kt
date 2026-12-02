@@ -2,12 +2,8 @@ package com.ytdlp.android.ui.download.components
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Environment
-import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.platform.LocalContext
-import java.io.File
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +19,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
@@ -31,14 +28,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ytdlp.android.util.isAppPrivateDirectory
+import com.ytdlp.android.util.resolveLocationDisplayLabel
+import com.ytdlp.android.util.resolveTreeUriToPath
 
 @Composable
 fun SaveLocationPicker(
     currentPath: String,
-    onPathSelected: (String, Uri?) -> Unit,
+    currentUri: String,
     recentPaths: Set<String>,
+    onPathSelected: (String, Uri?) -> Unit,
+    onResetToPublicDownloads: () -> Unit,
+    onSelectAppPrivateStorage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -51,11 +55,17 @@ fun SaveLocationPicker(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 )
+            } catch (_: SecurityException) {
             } catch (_: Exception) {}
             val path = resolveTreeUriToPath(uri)
             onPathSelected(path, uri)
         }
     }
+
+    val isPublicDownloadsSelected = currentPath.isBlank() && currentUri.isBlank()
+    val isAppStorageSelected = currentUri.isBlank() && isAppPrivateDirectory(context, currentPath)
+    val isSafFolderSelected = currentUri.isNotBlank()
+    val locationLabel = resolveLocationDisplayLabel(context, currentPath, currentUri)
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
@@ -83,7 +93,7 @@ fun SaveLocationPicker(
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
-                            text = if (currentPath.isNotBlank()) currentPath else "App storage (Downloads)",
+                            text = locationLabel,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -100,8 +110,36 @@ fun SaveLocationPicker(
                 }
             }
 
-            if (recentPaths.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FilterChip(
+                    selected = isPublicDownloadsSelected,
+                    onClick = onResetToPublicDownloads,
+                    label = { Text("Public Downloads") }
+                )
+                FilterChip(
+                    selected = isAppStorageSelected,
+                    onClick = onSelectAppPrivateStorage,
+                    label = { Text("App Storage") }
+                )
+                FilterChip(
+                    selected = isSafFolderSelected,
+                    onClick = { launcher.launch(null) },
+                    label = { Text("Choose Folder") }
+                )
+            }
+
+            val displayRecentPaths = recentPaths.filter {
+                it.isNotBlank() && !it.startsWith("/tree/") && !it.startsWith("content://")
+            }
+            if (displayRecentPaths.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Recent folders:",
                     style = MaterialTheme.typography.labelSmall
@@ -112,7 +150,7 @@ fun SaveLocationPicker(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    recentPaths.forEach { path ->
+                    displayRecentPaths.forEach { path ->
                         val display = path.split("/").lastOrNull { it.isNotBlank() } ?: path
                         InputChip(
                             selected = (path == currentPath),
@@ -124,16 +162,4 @@ fun SaveLocationPicker(
             }
         }
     }
-}
-
-private fun resolveTreeUriToPath(uri: Uri): String {
-    if (uri.authority == "com.android.externalstorage.documents") {
-        val docId = DocumentsContract.getTreeDocumentId(uri) ?: return uri.path ?: uri.toString()
-        val parts = docId.split(":", limit = 2)
-        if (parts.size == 2 && parts[0].equals("primary", ignoreCase = true)) {
-            val base = Environment.getExternalStorageDirectory()
-            return if (parts[1].isBlank()) base.absolutePath else File(base, parts[1]).absolutePath
-        }
-    }
-    return uri.path ?: uri.toString()
 }

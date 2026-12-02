@@ -15,6 +15,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,10 +35,18 @@ data class NavTabItem(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppNavigation(
+    modifier: Modifier = Modifier,
     initialUrl: String? = null,
-    modifier: Modifier = Modifier
+    initialUrlTrigger: Long = 0L,
+    onInitialUrlConsumed: () -> Unit = {}
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+
+    LaunchedEffect(initialUrl, initialUrlTrigger) {
+        if (!initialUrl.isNullOrBlank()) {
+            selectedTab = 0
+        }
+    }
 
     val tabs = listOf(
         NavTabItem("Download", Icons.Default.Download),
@@ -55,7 +64,7 @@ fun AppNavigation(
                         style = MaterialTheme.typography.titleLarge
                     )
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 )
             )
@@ -78,8 +87,10 @@ fun AppNavigation(
     ) { innerPadding ->
         when (selectedTab) {
             0 -> DownloadScreen(
+                modifier = Modifier.padding(innerPadding),
                 initialUrl = initialUrl,
-                modifier = Modifier.padding(innerPadding)
+                initialUrlTrigger = initialUrlTrigger,
+                onInitialUrlConsumed = onInitialUrlConsumed
             )
             1 -> HistoryScreen(
                 modifier = Modifier.padding(innerPadding)

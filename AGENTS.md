@@ -50,6 +50,9 @@ app/src/main/
 │   │   ├── updater/
 │   │   │   ├── BinaryUpdater.kt     # FFmpeg & yt-dlp version check & update coordination
 │   │   │   └── AppUpdater.kt        # Self-update via GitHub Releases
+│   │   ├── util/
+│   │   │   ├── AndroidStorageHelpers.kt # Runtime permissions, SAF grants, MediaStore/file checks
+│   │   │   └── StorageAndUiHelpers.kt   # MIME detection, Open/Share URI mode resolution
 │   │   └── ui/
 │   │       ├── download/            # Download tab: URL input, metadata, format picker, active downloads
 │   │       ├── history/             # History tab: completed downloads list, search, share/open
@@ -144,9 +147,7 @@ Calling `FFmpegBridge.cancelFFmpeg()` checks `g_ffmpeg_running` and sends `raise
 
 ## Known Bugs & Status
 
-| # | Item | Severity | Status |
-|---|---|---|---|
-| 1 | **Subtitle language dropdown UI incomplete** | Low | 🔧 Incomplete |
+No open known bugs. All previously tracked issues and audit findings have been resolved and verified by the unit/E2E test suite (`156/156` passing).
 
 ### Resolved Issues
 | # | Issue | Solution |
@@ -165,6 +166,10 @@ Calling `FFmpegBridge.cancelFFmpeg()` checks `g_ffmpeg_running` and sends `raise
 | R12 | `FileProvider` Share/Open failure & SAF `/tree/` path crash | Added `<external-files-path>` in `file_paths.xml` and resolved `OpenDocumentTree` paths with writability checks |
 | R13 | `FFmpegPostProcessor._features` / `_fixup_chapters` / `movtext` / `ipod` failures | Patched `_features` & `_fixup_chapters` in `ytdlp_bridge.py` and rebuilt FFmpeg 9.1 with `ipod`, `webm`, `movtext`, `webvtt`, `ass`, `setts` |
 | R14 | `nativeCancelFFmpeg()` `SIG_DFL` crash when idle | Guarded `raise(SIGINT)` with `g_ffmpeg_running` and `g_cancel_sent` atomics in `ffmpeg_jni.c` |
+| R15 | Subtitle language dropdown UI incomplete | Implemented `ExposedDropdownMenuBox` dropdown and comma-safe input in `SubtitleOptions.kt` |
+| R16 | Shared storage / `Downloads` access & persisted folder-switch errors | Staged downloads in `cacheDir/ytdlp_staging/`, exported via `MediaStore.Downloads` (API 29+), `Environment.DIRECTORY_DOWNLOADS` (API 24–28), or persisted SAF `DocumentFile` URI, with auto-recovery in `PreferencesManager` and `content://` + `FileProvider` Open/Share |
+| R17 | Python bridge, FFmpeg JNI & updater reliability bugs | Added `safe_fixup_chapters`, `ydl.download()` return-code/cancel gating, owner-scoped FFmpeg cancellation with 5-lock hierarchy, rollback-safe `reload_ytdlp()`, and Zip-Slip/stream-close/rollback fixes in `FFmpegLoader`/`BinaryUpdater`/`AppUpdater` |
+| R18 | Engine, Service, Repository & UI lifecycle bugs | Moved Chaquopy init off Main thread, enforced unconditional `startForeground()`, atomic concurrency slots, `DownloadRepository` `Mutex` + `CANCELLED` immutability, shared-URL consumption, `SetupViewModel` startup null-gate, and 156 unit/E2E tests |
 
 ---
 

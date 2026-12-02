@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 class HistoryViewModel(application: Application) : AndroidViewModel(application) {
@@ -19,19 +20,32 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
+    val hasAnyHistory: StateFlow<Boolean> = repository.historyTasks
+        .map { it.isNotEmpty() }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = repository.historyTasks.value.isNotEmpty()
+        )
+
     val historyTasks: StateFlow<List<DownloadTask>> = combine(
         repository.historyTasks,
         _searchQuery
     ) { tasks, query ->
-        if (query.isBlank()) {
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) {
             tasks
         } else {
             tasks.filter {
-                it.title.contains(query, ignoreCase = true) ||
-                it.url.contains(query, ignoreCase = true)
+                it.title.contains(trimmed, ignoreCase = true) ||
+                    it.url.contains(trimmed, ignoreCase = true)
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = repository.historyTasks.value
+    )
 
     fun onSearchQueryChanged(query: String) {
         _searchQuery.value = query
@@ -42,6 +56,7 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun clearAllHistory() {
+        _searchQuery.value = ""
         repository.clearHistory()
     }
 }

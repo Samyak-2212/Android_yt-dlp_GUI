@@ -1,6 +1,5 @@
 package com.ytdlp.android.ui.download
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,12 +22,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,46 +36,66 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ytdlp.android.data.model.VideoQuality
 import com.ytdlp.android.ui.download.components.DownloadItemCard
 import com.ytdlp.android.ui.download.components.LyricsToggle
 import com.ytdlp.android.ui.download.components.QualityDropdown
 import com.ytdlp.android.ui.download.components.SaveLocationPicker
 import com.ytdlp.android.ui.download.components.SubtitleOptions
 import com.ytdlp.android.ui.download.components.UrlInputBar
+import com.ytdlp.android.util.UrlExtractor
+import java.util.Locale
 
 @Composable
 fun DownloadScreen(
-    initialUrl: String? = null,
     modifier: Modifier = Modifier,
+    initialUrl: String? = null,
+    initialUrlTrigger: Long = 0L,
+    onInitialUrlConsumed: () -> Unit = {},
     viewModel: DownloadViewModel = viewModel()
 ) {
-    val url by viewModel.url.collectAsState()
-    val videoInfo by viewModel.videoInfo.collectAsState()
-    val isExtracting by viewModel.isExtracting.collectAsState()
-    val selectedQuality by viewModel.selectedQuality.collectAsState()
-    val customFormat by viewModel.customFormat.collectAsState()
-    val subtitleConfig by viewModel.subtitleConfig.collectAsState()
-    val downloadLyrics by viewModel.downloadLyrics.collectAsState()
-    val outputDir by viewModel.outputDir.collectAsState()
-    val recentPaths by viewModel.recentPaths.collectAsState()
-    val activeTasks by viewModel.activeTasks.collectAsState()
+    val url by viewModel.url.collectAsStateWithLifecycle()
+    val videoInfo by viewModel.videoInfo.collectAsStateWithLifecycle()
+    val isExtracting by viewModel.isExtracting.collectAsStateWithLifecycle()
+    val selectedQuality by viewModel.selectedQuality.collectAsStateWithLifecycle()
+    val customFormat by viewModel.customFormat.collectAsStateWithLifecycle()
+    val subtitleConfig by viewModel.subtitleConfig.collectAsStateWithLifecycle()
+    val downloadLyrics by viewModel.downloadLyrics.collectAsStateWithLifecycle()
+    val outputDir by viewModel.outputDir.collectAsStateWithLifecycle()
+    val outputUri by viewModel.outputUri.collectAsStateWithLifecycle()
+    val recentPaths by viewModel.recentPaths.collectAsStateWithLifecycle()
+    val activeTasks by viewModel.activeTasks.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(initialUrl) {
+    LaunchedEffect(initialUrl, initialUrlTrigger) {
         if (!initialUrl.isNullOrBlank()) {
-            viewModel.onUrlChanged(initialUrl)
+            val extracted = UrlExtractor.findUrlInText(initialUrl) ?: initialUrl.trim()
+            viewModel.onUrlChanged(extracted)
+            onInitialUrlConsumed()
         } else {
             viewModel.checkClipboardForUrl()
         }
     }
 
     LaunchedEffect(Unit) {
-        viewModel.snackbarEvent.collect { message ->
-            snackbarHostState.showSnackbar(message)
+        viewModel.snackbarEvent.collect { event ->
+            val result = snackbarHostState.showSnackbar(
+                message = event.message,
+                actionLabel = event.actionLabel,
+                withDismissAction = event.actionLabel != null,
+                duration = if (event.actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed && !event.clipboardUrl.isNullOrBlank()) {
+                viewModel.onUrlChanged(event.clipboardUrl)
+            }
         }
     }
+
+    val isUrlInvalid = url.isNotBlank() && !UrlExtractor.isValidHttpUrl(url.trim())
+    val isCustomFormatError = selectedQuality == VideoQuality.CUSTOM && customFormat.isBlank()
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -90,7 +110,9 @@ fun DownloadScreen(
             item {
                 UrlInputBar(
                     url = url,
-                    onUrlChange = { viewModel.onUrlChanged(it) }
+                    onUrlChange = { viewModel.onUrlChanged(it) },
+                    isError = isUrlInvalid,
+                    supportingText = if (isUrlInvalid) "Enter a valid http:// or https:// URL" else null
                 )
             }
 
@@ -138,17 +160,26 @@ fun DownloadScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 if (info.duration > 0) {
-                                    val minutes = info.duration / 60
+                                    val hours = info.duration / 3600
+                                    val minutes = (info.duration % 3600) / 60
                                     val seconds = info.duration % 60
+                                    val durationText = if (hours > 0) {
+                                        String.format(Locale.US, "Duration: %02d:%02d:%02d", hours, minutes, seconds)
+                                    } else {
+                                        String.format(Locale.US, "Duration: %02d:%02d", minutes, seconds)
+                                    }
                                     Text(
-                                        text = String.format("Duration: %02d:%02d", minutes, seconds),
+                                        text = durationText,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
 
-                            IconButton(onClick = { viewModel.fetchVideoInfo() }) {
+                            IconButton(
+                                onClick = { viewModel.fetchVideoInfo() },
+                                enabled = !isExtracting && UrlExtractor.isValidHttpUrl(url.trim())
+                            ) {
                                 Icon(Icons.Default.Refresh, contentDescription = "Refresh info")
                             }
                         }
@@ -162,7 +193,8 @@ fun DownloadScreen(
                     selectedQuality = selectedQuality,
                     onQualitySelected = { viewModel.onQualitySelected(it) },
                     customFormat = customFormat,
-                    onCustomFormatChange = { viewModel.onCustomFormatChanged(it) }
+                    onCustomFormatChange = { viewModel.onCustomFormatChanged(it) },
+                    isCustomFormatError = isCustomFormatError
                 )
             }
 
@@ -170,7 +202,9 @@ fun DownloadScreen(
             item {
                 SubtitleOptions(
                     config = subtitleConfig,
-                    onConfigChange = { viewModel.onSubtitleConfigChanged(it) }
+                    onConfigChange = { viewModel.onSubtitleConfigChanged(it) },
+                    availableSubtitles = videoInfo?.subtitles.orEmpty(),
+                    availableAutoSubtitles = videoInfo?.autoSubtitles.orEmpty()
                 )
             }
 
@@ -186,8 +220,11 @@ fun DownloadScreen(
             item {
                 SaveLocationPicker(
                     currentPath = outputDir,
+                    currentUri = outputUri,
+                    recentPaths = recentPaths,
                     onPathSelected = { path, uri -> viewModel.onPathSelected(path, uri) },
-                    recentPaths = recentPaths
+                    onResetToPublicDownloads = { viewModel.resetToPublicDownloads() },
+                    onSelectAppPrivateStorage = { viewModel.setAppPrivateStorage() }
                 )
             }
 
@@ -225,7 +262,8 @@ fun DownloadScreen(
                     DownloadItemCard(
                         task = task,
                         onCancel = { viewModel.cancelTask(it) },
-                        onDismiss = { viewModel.dismissTask(it) }
+                        onDismiss = { viewModel.dismissTask(it) },
+                        onError = { msg -> viewModel.reportUiError(msg) }
                     )
                 }
             }

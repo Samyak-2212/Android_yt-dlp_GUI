@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
@@ -55,7 +57,25 @@ kotlin {
 chaquopy {
   defaultConfig {
     version = "3.11"
-    buildPython("C:/Users/naska/AppData/Roaming/uv/python/cpython-3.11-windows-x86_64-none/python.exe")
+    val localProperties = Properties().apply {
+      val propsFile = rootProject.file("local.properties")
+      if (propsFile.isFile) {
+        propsFile.inputStream().use(::load)
+      }
+    }
+    val configuredBuildPython = localProperties.getProperty("buildPython")
+      ?.trim()
+      ?.takeIf { it.isNotEmpty() }
+      ?: System.getenv("BUILD_PYTHON")
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+      ?: listOf(
+        "C:/Users/naska/AppData/Local/Programs/Python/Python311/python.exe",
+        "C:/Users/naska/AppData/Roaming/uv/python/cpython-3.11-windows-x86_64-none/python.exe"
+      ).firstOrNull { file(it).isFile }
+    if (configuredBuildPython != null) {
+      buildPython(configuredBuildPython)
+    }
     pip {
       install("yt-dlp==2026.11.23")
     }
@@ -82,8 +102,9 @@ dependencies {
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.material.icons.extended)
 
-  // DataStore Preferences
+  // DataStore Preferences & Storage
   implementation(libs.androidx.datastore.preferences)
+  implementation(libs.androidx.documentfile)
 
   // OkHttp & Serialization
   implementation(libs.okhttp)

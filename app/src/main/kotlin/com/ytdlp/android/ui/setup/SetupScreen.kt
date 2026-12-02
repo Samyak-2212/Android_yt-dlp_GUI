@@ -1,6 +1,5 @@
 package com.ytdlp.android.ui.setup
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,13 +22,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Composable
@@ -38,10 +40,13 @@ fun SetupScreen(
     modifier: Modifier = Modifier,
     viewModel: SetupViewModel = viewModel()
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var hasNavigated by remember { mutableStateOf(false) }
+    val isReady = uiState is SetupUiState.Ready
 
-    LaunchedEffect(uiState) {
-        if (uiState is SetupUiState.Ready) {
+    LaunchedEffect(isReady) {
+        if (isReady && !hasNavigated) {
+            hasNavigated = true
             onComplete()
         }
     }
@@ -92,6 +97,7 @@ fun SetupScreen(
                     is SetupUiState.Idle -> {
                         Button(
                             onClick = { viewModel.startDownload() },
+                            enabled = uiState !is SetupUiState.Downloading,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("Download FFmpeg Engine (~25MB)")
@@ -108,12 +114,13 @@ fun SetupScreen(
 
                     is SetupUiState.Downloading -> {
                         if (state.progress > 0f) {
+                            val clampedProgress = state.progress.coerceIn(0f, 1f)
                             LinearProgressIndicator(
-                                progress = { state.progress },
+                                progress = { clampedProgress },
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(modifier = Modifier.height(8.dp))
-                            val percent = (state.progress * 100).toInt()
+                            val percent = (clampedProgress * 100).toInt().coerceIn(0, 100)
                             Text(
                                 text = "Downloading engine... $percent%",
                                 style = MaterialTheme.typography.bodySmall
@@ -140,6 +147,7 @@ fun SetupScreen(
 
                         Button(
                             onClick = { viewModel.startDownload() },
+                            enabled = uiState !is SetupUiState.Downloading,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("Retry Download")

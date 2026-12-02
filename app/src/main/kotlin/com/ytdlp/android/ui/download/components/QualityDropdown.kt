@@ -6,9 +6,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +27,8 @@ fun QualityDropdown(
     onQualitySelected: (VideoQuality) -> Unit,
     customFormat: String,
     onCustomFormatChange: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isCustomFormatError: Boolean = false
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -44,7 +45,7 @@ fun QualityDropdown(
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                 colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
                 modifier = Modifier
-                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                     .fillMaxWidth()
             )
 
@@ -52,7 +53,7 @@ fun QualityDropdown(
                 expanded = expanded,
                 onDismissRequest = { expanded = false }
             ) {
-                VideoQuality.values().forEach { quality ->
+                VideoQuality.entries.forEach { quality ->
                     DropdownMenuItem(
                         text = { Text(quality.label) },
                         onClick = {
@@ -71,6 +72,12 @@ fun QualityDropdown(
                 onValueChange = onCustomFormatChange,
                 label = { Text("Custom yt-dlp Format String") },
                 placeholder = { Text("e.g. bv*[height<=1080]+ba/b") },
+                isError = isCustomFormatError,
+                supportingText = if (isCustomFormatError) {
+                    { Text("Custom format string is required") }
+                } else {
+                    null
+                },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )

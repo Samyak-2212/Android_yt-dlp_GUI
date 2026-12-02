@@ -36,26 +36,60 @@ object FFmpegBridge {
      * @param fromJniLibs If true, load via System.loadLibrary (bundled APK mode).
      *                    If false, assume .so files are already loaded externally.
      */
-    fun init(fromJniLibs: Boolean = true) {
-        if (isLoaded) return
+    fun init(fromJniLibs: Boolean = true): Boolean = initWithProbe(
+        fromJniLibs = fromJniLibs,
+        loadLibraries = {
+            if (fromJniLibs) {
+                loadBundledLibraries()
+            }
+        }
+    )
+
+    private fun loadBundledLibraries() {
+        // Load in strict dependency order
+        System.loadLibrary("avutil")
+        System.loadLibrary("swresample")
+        System.loadLibrary("swscale")
+        System.loadLibrary("avcodec")
+        System.loadLibrary("avformat")
+        System.loadLibrary("avfilter")
+        System.loadLibrary("ffmpeg_jni")
+    }
+
+    internal fun resetForTesting() {
         synchronized(this) {
-            if (isLoaded) return
+            isLoaded = false
+        }
+    }
+
+    internal fun initWithProbe(
+        fromJniLibs: Boolean = false,
+        loadLibraries: () -> Unit = {},
+        versionProbe: () -> String = { nativeGetFFmpegVersion() }
+    ): Boolean {
+        if (isLoaded) return true
+        synchronized(this) {
+            if (isLoaded) return true
             try {
                 if (fromJniLibs) {
-                    // Load in strict dependency order
-                    System.loadLibrary("avutil")
-                    System.loadLibrary("swresample")
-                    System.loadLibrary("swscale")
-                    System.loadLibrary("avcodec")
-                    System.loadLibrary("avformat")
-                    System.loadLibrary("avfilter")
-                    System.loadLibrary("ffmpeg_jni")
+                    loadLibraries()
+                }
+                val version = versionProbe()
+                if (version.isBlank()) {
+                    isLoaded = false
+                    return false
                 }
                 isLoaded = true
-                Log.i(TAG, "FFmpeg JNI loaded successfully: ${getFFmpegVersion()}")
+                runCatching { Log.i(TAG, "FFmpeg JNI loaded successfully: $version") }
+                return true
             } catch (e: UnsatisfiedLinkError) {
-                Log.e(TAG, "Failed to load FFmpeg native libraries", e)
-                throw e
+                isLoaded = false
+                runCatching { Log.e(TAG, "Failed to load FFmpeg native libraries", e) }
+                return false
+            } catch (e: SecurityException) {
+                isLoaded = false
+                runCatching { Log.e(TAG, "SecurityException loading FFmpeg native libraries", e) }
+                return false
             }
         }
     }
@@ -73,10 +107,10 @@ object FFmpegBridge {
      */
     suspend fun runFFmpegAsync(vararg args: String): Int = withContext(Dispatchers.IO) {
         checkLoaded()
-        Log.d(TAG, "runFFmpegAsync: ${args.joinToString(" ")}")
+        runCatching { Log.d(TAG, "runFFmpegAsync: ${args.joinToString(" ")}") }
         val arr = Array(args.size) { args[it] }
         val result = nativeRunFFmpeg(arr)
-        Log.d(TAG, "runFFmpegAsync exit code: $result")
+        runCatching { Log.d(TAG, "runFFmpegAsync exit code: $result") }
         result
     }
 
@@ -90,7 +124,7 @@ object FFmpegBridge {
     @JvmStatic
     fun runFFmpeg(vararg args: String): Int {
         checkLoaded()
-        Log.i(TAG, "runFFmpeg: ${args.joinToString(" ")}")
+        runCatching { Log.i(TAG, "runFFmpeg: ${args.joinToString(" ")}") }
         val arr = Array(args.size) { args[it] }
         return nativeRunFFmpeg(arr)
     }
@@ -102,7 +136,7 @@ object FFmpegBridge {
     @JvmStatic
     fun runFFmpegList(args: List<String>): Int {
         checkLoaded()
-        Log.i(TAG, "runFFmpegList: ${args.joinToString(" ")}")
+        runCatching { Log.i(TAG, "runFFmpegList: ${args.joinToString(" ")}") }
         val arr = Array(args.size) { args[it] }
         return nativeRunFFmpeg(arr)
     }
@@ -114,16 +148,20 @@ object FFmpegBridge {
      * @param argsJson JSON-encoded array of argument strings: '["-y", "-i", ...]'
      * @return Exit code: 0 = success, non-zero = error.
      */
+    internal fun parseFFmpegArgsJson(argsJson: String): List<String>? {
+        return try {
+            json.decodeFromString<List<String>>(argsJson)
+        } catch (e: Exception) {
+            runCatching { Log.e(TAG, "Failed to parse FFmpeg args JSON: $argsJson", e) }
+            null
+        }
+    }
+
     @JvmStatic
     fun runFFmpegJson(argsJson: String): Int {
         checkLoaded()
-        Log.i(TAG, "runFFmpegJson: $argsJson")
-        val list = try {
-            json.decodeFromString<List<String>>(argsJson)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to parse FFmpeg args JSON: $argsJson", e)
-            return 1
-        }
+        runCatching { Log.i(TAG, "runFFmpegJson: $argsJson") }
+        val list = parseFFmpegArgsJson(argsJson) ?: return 1
         val arr = Array(list.size) { list[it] }
         return nativeRunFFmpeg(arr)
     }
@@ -134,7 +172,7 @@ object FFmpegBridge {
     @JvmStatic
     fun cancelFFmpeg() {
         if (!isLoaded) return
-        Log.i(TAG, "Cancelling FFmpeg execution...")
+        runCatching { Log.i(TAG, "Cancelling FFmpeg execution...") }
         nativeCancelFFmpeg()
     }
 

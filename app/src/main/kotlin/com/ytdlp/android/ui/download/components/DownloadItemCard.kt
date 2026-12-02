@@ -1,7 +1,5 @@
 package com.ytdlp.android.ui.download.components
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,25 +26,46 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import com.ytdlp.android.data.model.DownloadStatus
 import com.ytdlp.android.data.model.DownloadTask
 import com.ytdlp.android.ui.theme.AccentGreen
-import java.io.File
+import com.ytdlp.android.util.doesMediaTargetExist
+import com.ytdlp.android.util.openMediaTarget
+import com.ytdlp.android.util.shareMediaTarget
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 @Composable
 fun DownloadItemCard(
     task: DownloadTask,
     onCancel: (String) -> Unit,
     onDismiss: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onError: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+
+    val targetExists by produceState(
+        initialValue = false,
+        key1 = task.status,
+        key2 = task.filePath
+    ) {
+        value = if (task.status == DownloadStatus.COMPLETE && task.filePath.isNotBlank()) {
+            withContext(Dispatchers.IO) {
+                doesMediaTargetExist(context, task.filePath)
+            }
+        } else {
+            false
+        }
+    }
 
     Card(
         colors = CardDefaults.cardColors(
@@ -109,11 +128,14 @@ fun DownloadItemCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Progress Bar (for downloading / extracting)
-            if (task.status == DownloadStatus.DOWNLOADING || task.status == DownloadStatus.EXTRACTING_INFO || task.status == DownloadStatus.MERGING) {
-                if (task.progress > 0f) {
+            // Progress Bar (for downloading / extracting / merging)
+            if (task.status == DownloadStatus.DOWNLOADING ||
+                task.status == DownloadStatus.EXTRACTING_INFO ||
+                task.status == DownloadStatus.MERGING
+            ) {
+                if (task.status == DownloadStatus.DOWNLOADING && task.progress > 0f) {
                     LinearProgressIndicator(
-                        progress = { task.progress },
+                        progress = { task.progress.coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else {
@@ -127,15 +149,19 @@ fun DownloadItemCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    val percent = (task.progress * 100).toInt()
+                    val percent = (task.progress.coerceIn(0f, 1f) * 100).toInt()
                     Text(
                         text = "$percent%",
                         style = MaterialTheme.typography.bodySmall
                     )
 
-                    if (task.speed > 0) {
+                    if (task.speed.isFinite() && task.speed > 0.0) {
                         val kb = task.speed / 1024.0
-                        val speedStr = if (kb >= 1024.0) String.format("%.1f MB/s", kb / 1024.0) else String.format("%.0f KB/s", kb)
+                        val speedStr = if (kb >= 1024.0) {
+                            String.format(Locale.US, "%.1f MB/s", kb / 1024.0)
+                        } else {
+                            String.format(Locale.US, "%.0f KB/s", kb)
+                        }
                         Text(
                             text = speedStr,
                             style = MaterialTheme.typography.bodySmall
@@ -143,10 +169,16 @@ fun DownloadItemCard(
                     }
 
                     if (task.eta > 0) {
-                        val min = task.eta / 60
+                        val hours = task.eta / 3600
+                        val min = (task.eta % 3600) / 60
                         val sec = task.eta % 60
+                        val etaText = if (hours > 0) {
+                            String.format(Locale.US, "ETA: %02d:%02d:%02d", hours, min, sec)
+                        } else {
+                            String.format(Locale.US, "ETA: %02d:%02d", min, sec)
+                        }
                         Text(
-                            text = String.format("ETA: %02d:%02d", min, sec),
+                            text = etaText,
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -171,7 +203,11 @@ fun DownloadItemCard(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (task.status == DownloadStatus.DOWNLOADING || task.status == DownloadStatus.PENDING || task.status == DownloadStatus.EXTRACTING_INFO) {
+                if (task.status == DownloadStatus.DOWNLOADING ||
+                    task.status == DownloadStatus.PENDING ||
+                    task.status == DownloadStatus.EXTRACTING_INFO ||
+                    task.status == DownloadStatus.MERGING
+                ) {
                     OutlinedButton(
                         onClick = { onCancel(task.id) },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
@@ -181,39 +217,21 @@ fun DownloadItemCard(
                         Text("Cancel")
                     }
                 } else if (task.status == DownloadStatus.COMPLETE && task.filePath.isNotBlank()) {
-                    val file = File(task.filePath)
-                    if (file.exists()) {
+                    if (targetExists) {
                         IconButton(onClick = {
-                            try {
-                                val uri: Uri = FileProvider.getUriForFile(
-                                    context,
-                                    "${context.packageName}.fileprovider",
-                                    file
-                                )
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = if (task.quality.isAudioOnly()) "audio/*" else "video/*"
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            shareMediaTarget(context, task.filePath, task.quality.isAudioOnly())
+                                .onFailure { err ->
+                                    onError(err.message ?: "Unable to share file")
                                 }
-                                context.startActivity(Intent.createChooser(shareIntent, "Share Media"))
-                            } catch (_: Exception) {}
                         }) {
                             Icon(Icons.Default.Share, contentDescription = "Share")
                         }
 
                         OutlinedButton(onClick = {
-                            try {
-                                val uri: Uri = FileProvider.getUriForFile(
-                                    context,
-                                    "${context.packageName}.fileprovider",
-                                    file
-                                )
-                                val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(uri, if (task.quality.isAudioOnly()) "audio/*" else "video/*")
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            openMediaTarget(context, task.filePath, task.quality.isAudioOnly())
+                                .onFailure { err ->
+                                    onError(err.message ?: "Unable to open file")
                                 }
-                                context.startActivity(viewIntent)
-                            } catch (_: Exception) {}
                         }) {
                             Icon(Icons.Default.FileOpen, contentDescription = null)
                             Spacer(modifier = Modifier.width(4.dp))

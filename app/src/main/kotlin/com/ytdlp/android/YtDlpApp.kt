@@ -18,7 +18,10 @@ class YtDlpApp : Application() {
 
     private fun initFFmpeg() {
         try {
-            FFmpegBridge.init(fromJniLibs = true)
+            val loaded = FFmpegBridge.init(fromJniLibs = true)
+            if (!loaded) {
+                Log.w("YtDlpApp", "Bundled FFmpeg JNI load returned false; will fallback to FFmpegLoader if needed")
+            }
         } catch (e: Throwable) {
             Log.w("YtDlpApp", "Bundled FFmpeg JNI load failed; will fallback to FFmpegLoader if needed", e)
         }
@@ -43,9 +46,9 @@ class YtDlpApp : Application() {
                 description = "Notifications for available updates"
             }
 
-            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            notificationManager.createNotificationChannel(channel)
-            notificationManager.createNotificationChannel(updateChannel)
+            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            notificationManager?.createNotificationChannel(channel)
+            notificationManager?.createNotificationChannel(updateChannel)
         }
     }
 

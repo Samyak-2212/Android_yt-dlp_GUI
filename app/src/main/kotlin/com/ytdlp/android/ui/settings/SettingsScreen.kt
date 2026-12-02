@@ -2,6 +2,7 @@ package com.ytdlp.android.ui.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,12 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Download
@@ -35,6 +37,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
@@ -42,27 +45,42 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ytdlp.android.BuildConfig
 import com.ytdlp.android.data.model.VideoQuality
+import com.ytdlp.android.ui.download.components.SaveLocationPicker
 import com.ytdlp.android.ui.theme.AccentGreen
+import com.ytdlp.android.util.SubtitleParser
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,26 +88,127 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = viewModel()
 ) {
-    val themeMode by viewModel.themeMode.collectAsState()
-    val defaultQuality by viewModel.defaultQuality.collectAsState()
-    val defaultCustomFormat by viewModel.defaultCustomFormat.collectAsState()
-    val maxConcurrent by viewModel.maxConcurrentDownloads.collectAsState()
-    val ytDlpUpdateState by viewModel.ytDlpUpdateState.collectAsState()
-    val isUpdatingYtDlp by viewModel.isUpdatingYtDlp.collectAsState()
-    val ytDlpUpdateProgress by viewModel.ytDlpUpdateProgress.collectAsState()
-    val installedYtDlpVersion by viewModel.installedYtDlpVersion.collectAsState()
-    val appUpdateState by viewModel.appUpdateState.collectAsState()
-    val isDownloadingAppUpdate by viewModel.isDownloadingAppUpdate.collectAsState()
-    val appDownloadProgress by viewModel.appDownloadProgress.collectAsState()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val defaultQuality by viewModel.defaultQuality.collectAsStateWithLifecycle()
+    val defaultCustomFormat by viewModel.defaultCustomFormat.collectAsStateWithLifecycle()
+    val maxConcurrent by viewModel.maxConcurrentDownloads.collectAsStateWithLifecycle()
+    val defaultOutputDir by viewModel.defaultOutputDir.collectAsStateWithLifecycle()
+    val defaultOutputUri by viewModel.defaultOutputUri.collectAsStateWithLifecycle()
+    val recentPaths by viewModel.recentPaths.collectAsStateWithLifecycle()
+    val defaultEmbedSubtitles by viewModel.defaultEmbedSubtitles.collectAsStateWithLifecycle()
+    val defaultSubtitleLang by viewModel.defaultSubtitleLang.collectAsStateWithLifecycle()
+    val defaultAutoSubtitles by viewModel.defaultAutoSubtitles.collectAsStateWithLifecycle()
+    val defaultDownloadLyrics by viewModel.defaultDownloadLyrics.collectAsStateWithLifecycle()
+
+    val ytDlpUpdateState by viewModel.ytDlpUpdateState.collectAsStateWithLifecycle()
+    val isUpdatingYtDlp by viewModel.isUpdatingYtDlp.collectAsStateWithLifecycle()
+    val ytDlpUpdateProgress by viewModel.ytDlpUpdateProgress.collectAsStateWithLifecycle()
+    val installedYtDlpVersion by viewModel.installedYtDlpVersion.collectAsStateWithLifecycle()
+    val isFfmpegReady by viewModel.isFfmpegReadyFlow.collectAsStateWithLifecycle()
+    val ffmpegVersion by viewModel.ffmpegVersion.collectAsStateWithLifecycle()
+    val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
+    val isDownloadingAppUpdate by viewModel.isDownloadingAppUpdate.collectAsStateWithLifecycle()
+    val appDownloadProgress by viewModel.appDownloadProgress.collectAsStateWithLifecycle()
 
     var qualityDropdownExpanded by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val uriHandler = LocalUriHandler.current
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
+    val openUrl: (String) -> Unit = { url ->
+        try {
+            uriHandler.openUri(url)
+        } catch (_: Exception) {
+            coroutineScope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar("Unable to open link")
+            }
+        }
+    }
+
+    var customFormatDraft by remember { mutableStateOf(defaultCustomFormat) }
+    var isCustomFormatFocused by remember { mutableStateOf(false) }
+    var hasUserEditedCustomFormat by remember { mutableStateOf(false) }
+    val latestCustomFormatDraft by rememberUpdatedState(customFormatDraft)
+    val latestDefaultCustomFormat by rememberUpdatedState(defaultCustomFormat)
+    val latestHasUserEditedCustomFormat by rememberUpdatedState(hasUserEditedCustomFormat)
+
+    var subtitleLangDraft by remember { mutableStateOf(defaultSubtitleLang) }
+    var isSubtitleLangFocused by remember { mutableStateOf(false) }
+    var hasUserEditedSubtitleLang by remember { mutableStateOf(false) }
+    val latestSubtitleLangDraft by rememberUpdatedState(subtitleLangDraft)
+    val latestDefaultSubtitleLang by rememberUpdatedState(defaultSubtitleLang)
+    val latestHasUserEditedSubtitleLang by rememberUpdatedState(hasUserEditedSubtitleLang)
+
+    var concurrentSliderValue by remember(maxConcurrent) {
+        mutableFloatStateOf(maxConcurrent.toFloat())
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshFfmpegStatus()
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.snackbarEvent.collect { message ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    LaunchedEffect(defaultCustomFormat, hasUserEditedCustomFormat) {
+        if (!hasUserEditedCustomFormat && customFormatDraft != defaultCustomFormat) {
+            customFormatDraft = defaultCustomFormat
+        }
+    }
+
+    LaunchedEffect(customFormatDraft, defaultCustomFormat, hasUserEditedCustomFormat) {
+        if (!hasUserEditedCustomFormat) return@LaunchedEffect
+        if (customFormatDraft == defaultCustomFormat) {
+            hasUserEditedCustomFormat = false
+            return@LaunchedEffect
+        }
+        delay(400)
+        viewModel.setDefaultCustomFormat(customFormatDraft)
+    }
+
+    LaunchedEffect(defaultSubtitleLang, hasUserEditedSubtitleLang) {
+        if (!hasUserEditedSubtitleLang && subtitleLangDraft != defaultSubtitleLang) {
+            subtitleLangDraft = defaultSubtitleLang
+        }
+    }
+
+    LaunchedEffect(subtitleLangDraft, defaultSubtitleLang, hasUserEditedSubtitleLang) {
+        if (!hasUserEditedSubtitleLang) return@LaunchedEffect
+        if (subtitleLangDraft == defaultSubtitleLang) {
+            hasUserEditedSubtitleLang = false
+            return@LaunchedEffect
+        }
+        val normalizedDraft = SubtitleParser.formatLanguages(SubtitleParser.resolveOnCommit(subtitleLangDraft))
+        if (subtitleLangDraft.isNotBlank() && normalizedDraft != defaultSubtitleLang) {
+            delay(500)
+            viewModel.setDefaultSubtitleLang(subtitleLangDraft)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (latestHasUserEditedCustomFormat && latestCustomFormatDraft != latestDefaultCustomFormat) {
+                viewModel.setDefaultCustomFormat(latestCustomFormatDraft)
+            }
+            if (latestHasUserEditedSubtitleLang && latestSubtitleLangDraft != latestDefaultSubtitleLang) {
+                viewModel.setDefaultSubtitleLang(latestSubtitleLangDraft)
+            }
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
         item { Spacer(modifier = Modifier.height(4.dp)) }
 
         // Section: Appearance
@@ -172,14 +291,14 @@ fun SettingsScreen(
                             readOnly = true,
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = qualityDropdownExpanded) },
                             modifier = Modifier
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                                 .fillMaxWidth()
                         )
                         ExposedDropdownMenu(
                             expanded = qualityDropdownExpanded,
                             onDismissRequest = { qualityDropdownExpanded = false }
                         ) {
-                            VideoQuality.values().forEach { quality ->
+                            VideoQuality.entries.forEach { quality ->
                                 DropdownMenuItem(
                                     text = { Text(quality.label) },
                                     onClick = {
@@ -194,27 +313,170 @@ fun SettingsScreen(
                     if (defaultQuality == VideoQuality.CUSTOM) {
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedTextField(
-                            value = defaultCustomFormat,
-                            onValueChange = { viewModel.setDefaultCustomFormat(it) },
+                            value = customFormatDraft,
+                            onValueChange = {
+                                customFormatDraft = it
+                                hasUserEditedCustomFormat = true
+                            },
                             label = { Text("Custom yt-dlp Format String") },
                             placeholder = { Text("e.g. bv*[height<=1080]+ba/b") },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    if (hasUserEditedCustomFormat && customFormatDraft != defaultCustomFormat) {
+                                        viewModel.setDefaultCustomFormat(customFormatDraft)
+                                    }
+                                    focusManager.clearFocus()
+                                }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { focusState ->
+                                    if (isCustomFormatFocused && !focusState.isFocused &&
+                                        hasUserEditedCustomFormat && customFormatDraft != defaultCustomFormat
+                                    ) {
+                                        viewModel.setDefaultCustomFormat(customFormatDraft)
+                                    }
+                                    isCustomFormatFocused = focusState.isFocused
+                                }
                         )
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = "Max Concurrent Downloads: $maxConcurrent",
+                        text = "Max Concurrent Downloads: ${concurrentSliderValue.roundToInt()}",
                         style = MaterialTheme.typography.titleSmall
                     )
                     Slider(
-                        value = maxConcurrent.toFloat(),
-                        onValueChange = { viewModel.setMaxConcurrentDownloads(it.toInt()) },
+                        value = concurrentSliderValue,
+                        onValueChange = { concurrentSliderValue = it.roundToInt().toFloat() },
+                        onValueChangeFinished = {
+                            viewModel.setMaxConcurrentDownloads(concurrentSliderValue.roundToInt().coerceIn(1, 5))
+                        },
                         valueRange = 1f..5f,
                         steps = 3,
                         modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = "Subtitles & Lyrics Defaults",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Embed Subtitles by Default",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = defaultEmbedSubtitles,
+                            onCheckedChange = { viewModel.setDefaultEmbedSubtitles(it) }
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Include Auto-Generated Captions",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = defaultAutoSubtitles,
+                            onCheckedChange = { viewModel.setDefaultAutoSubtitles(it) }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = subtitleLangDraft,
+                        onValueChange = {
+                            subtitleLangDraft = it
+                            hasUserEditedSubtitleLang = true
+                        },
+                        label = { Text("Default Subtitle Languages") },
+                        placeholder = { Text("e.g. en, es, fr") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (hasUserEditedSubtitleLang) {
+                                    val normalized = SubtitleParser.formatLanguages(
+                                        SubtitleParser.resolveOnCommit(subtitleLangDraft)
+                                    )
+                                    subtitleLangDraft = normalized
+                                    viewModel.setDefaultSubtitleLang(normalized)
+                                    if (normalized == defaultSubtitleLang) {
+                                        hasUserEditedSubtitleLang = false
+                                    }
+                                }
+                                focusManager.clearFocus()
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { focusState ->
+                                if (isSubtitleLangFocused && !focusState.isFocused && hasUserEditedSubtitleLang) {
+                                    val normalized = SubtitleParser.formatLanguages(
+                                        SubtitleParser.resolveOnCommit(subtitleLangDraft)
+                                    )
+                                    subtitleLangDraft = normalized
+                                    viewModel.setDefaultSubtitleLang(normalized)
+                                    if (normalized == defaultSubtitleLang) {
+                                        hasUserEditedSubtitleLang = false
+                                    }
+                                }
+                                isSubtitleLangFocused = focusState.isFocused
+                            }
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Download Lyrics by Default",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = defaultDownloadLyrics,
+                            onCheckedChange = { viewModel.setDefaultDownloadLyrics(it) }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    SaveLocationPicker(
+                        currentPath = defaultOutputDir,
+                        currentUri = defaultOutputUri,
+                        recentPaths = recentPaths,
+                        onPathSelected = { path, uri ->
+                            viewModel.setDefaultOutputLocation(path, uri?.toString().orEmpty())
+                        },
+                        onResetToPublicDownloads = { viewModel.resetOutputLocation() },
+                        onSelectAppPrivateStorage = { viewModel.setAppPrivateStorage() }
                     )
                 }
             }
@@ -253,7 +515,7 @@ fun SettingsScreen(
 
                         OutlinedButton(
                             onClick = { viewModel.checkForYtDlpUpdate() },
-                            enabled = !isUpdatingYtDlp
+                            enabled = !isUpdatingYtDlp && ytDlpUpdateState !is UpdateCheckState.Checking
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null)
                             Spacer(modifier = Modifier.width(4.dp))
@@ -303,16 +565,27 @@ fun SettingsScreen(
 
                                 if (isUpdatingYtDlp) {
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    LinearProgressIndicator(
-                                        progress = { ytDlpUpdateProgress },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "Downloading & applying: ${(ytDlpUpdateProgress * 100).toInt()}%",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    if (ytDlpUpdateProgress > 0f) {
+                                        val clampedProgress = ytDlpUpdateProgress.coerceIn(0f, 1f)
+                                        LinearProgressIndicator(
+                                            progress = { clampedProgress },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "Downloading & applying: ${(clampedProgress * 100).toInt()}%",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else {
+                                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "Downloading & applying update...",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             } else {
                                 Text(
@@ -344,13 +617,13 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(text = "FFmpeg Post-Processor", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                text = if (viewModel.isFfmpegReady()) viewModel.getFfmpegVersion() else "Not loaded",
+                                text = if (isFfmpegReady) ffmpegVersion else "Not loaded",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (viewModel.isFfmpegReady()) AccentGreen else MaterialTheme.colorScheme.error
+                                color = if (isFfmpegReady) AccentGreen else MaterialTheme.colorScheme.error
                             )
                         }
 
-                        if (viewModel.isFfmpegReady()) {
+                        if (isFfmpegReady) {
                             Icon(Icons.Default.CheckCircle, contentDescription = null, tint = AccentGreen)
                         }
                     }
@@ -372,7 +645,10 @@ fun SettingsScreen(
                             )
                         }
 
-                        OutlinedButton(onClick = { viewModel.checkForAppUpdate() }) {
+                        OutlinedButton(
+                            onClick = { viewModel.checkForAppUpdate() },
+                            enabled = !isDownloadingAppUpdate && appUpdateState !is UpdateCheckState.Checking
+                        ) {
                             Icon(Icons.Default.SystemUpdate, contentDescription = null)
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Check Update")
@@ -400,14 +676,49 @@ fun SettingsScreen(
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
                                     if (isDownloadingAppUpdate) {
-                                        LinearProgressIndicator(
-                                            progress = { appDownloadProgress },
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                    } else {
+                                        if (appDownloadProgress > 0f) {
+                                            val clampedProgress = appDownloadProgress.coerceIn(0f, 1f)
+                                            LinearProgressIndicator(
+                                                progress = { clampedProgress },
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                text = "Downloading APK: ${(clampedProgress * 100).toInt()}%",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        } else {
+                                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                text = "Downloading APK...",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    } else if (state.data.apkUrl.isNotBlank()) {
                                         Button(onClick = { viewModel.downloadAndInstallAppUpdate(state.data.apkUrl) }) {
                                             Text("Download & Install APK")
                                         }
+                                    } else if (state.data.releaseUrl.isNotBlank()) {
+                                        Text(
+                                            text = "No APK asset attached to this release.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        OutlinedButton(onClick = { openUrl(state.data.releaseUrl) }) {
+                                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Open Release Page")
+                                        }
+                                    } else {
+                                        Text(
+                                            text = "No APK download URL available.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
                                     }
                                 }
                             } else {
@@ -421,7 +732,7 @@ fun SettingsScreen(
                         is UpdateCheckState.Error -> {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Update check failed: ${state.message}",
+                                text = "Error: ${state.message}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -443,13 +754,6 @@ fun SettingsScreen(
         }
 
         item {
-            val uriHandler = LocalUriHandler.current
-            val openUrl: (String) -> Unit = { url ->
-                try {
-                    uriHandler.openUri(url)
-                } catch (_: Exception) {}
-            }
-
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 modifier = Modifier.fillMaxWidth()
@@ -529,6 +833,14 @@ fun SettingsScreen(
         }
 
         item { Spacer(modifier = Modifier.height(16.dp)) }
+    }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp)
+        )
     }
 }
 

@@ -22,13 +22,13 @@ A native Material 3 Android frontend for [yt-dlp](https://github.com/yt-dlp/yt-d
 
 - **Video Downloads** — Quality presets from `360p` up to `4K`, custom `yt-dlp` format specifier, and native `MP4` / `MKV` / `WebM` merging
 - **Audio Extraction** — Extract and convert audio streams (`M4A`/AAC, `Opus`, `FLAC`, `WAV`) via in-process FFmpeg
-- **Subtitles & Captions** — Embed soft subtitles (`mov_text` in MP4, `srt` in MKV), convert `VTT`/`ASS`/`SRT`, save separate subtitle files, and include auto-generated captions
+- **Subtitles & Captions** — Embed soft subtitles (`mov_text` in MP4, `srt` in MKV), convert `VTT`/`ASS`/`SRT`, pick languages via an interactive dropdown, save separate subtitle files, and include auto-generated captions
 - **YouTube Music Metadata** — Embed track metadata and chapter information via in-process FFmpeg post-processing
 - **Zero-Setup First Run** — Pre-bundled FFmpeg 9.1 JNI shared libraries for `arm64-v8a`, `armeabi-v7a`, and `x86_64`
 - **Android 7.0–15+ Support (API 24–35+)** — In-process JNI execution, read-only dynamic Python zipapp updates, and 16 KB page-aligned native libraries
-- **Storage Picker** — SAF folder selection with `primary:` path resolution, writability validation, recent folder chips, and app-external `Downloads` fallback
+- **Storage Picker & Scoped Storage** — One-tap **Public Downloads** (`MediaStore.Downloads` on API 29+ / `Environment.DIRECTORY_DOWNLOADS` on API 24–28), **App Storage**, and persisted **SAF** (`DocumentFile`) folder selection with staged downloads and automatic invalid-path/URI recovery
 - **Foreground Download Service** — Persistent progress notifications, concurrency limits (`1–5` tasks), and signal-safe cancellation
-- **Persistent Download History** — Search completed downloads and share or open media files directly via `FileProvider`
+- **Persistent Download History** — Search completed downloads and share or open media files directly via `content://` URIs (MediaStore/SAF) or `FileProvider`
 - **In-App Updaters** — Dynamically update `yt-dlp` from [yt-dlp GitHub Releases](https://github.com/yt-dlp/yt-dlp/releases) without reinstalling the APK, plus in-app APK update checks from [Releases](https://github.com/Samyak-2212/Android_yt-dlp_GUI/releases)
 
 ---
